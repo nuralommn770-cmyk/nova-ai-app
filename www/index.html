@@ -1,0 +1,1568 @@
+<!DOCTYPE html>
+<html lang="bn" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>NOVA AI — Minimal Next-Gen Assistant</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    :root {
+      --bg-main: #050507;
+      --bg-surface: #0e0e14;
+      --bg-elevated: #15151f;
+      --border-subtle: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --text-primary: #f5f5f7;
+      --text-secondary: #9a9aa6;
+      --accent: #e5e7eb;
+      --accent-glow: rgba(167, 139, 250, 0.22);
+      --accent-solid: #a78bfa;
+      --accent-soft: rgba(167, 139, 250, 0.12);
+    }
+
+    body[data-theme="aurora"] {
+      --bg-main: #04070d;
+      --bg-surface: #0a101d;
+      --bg-elevated: #111a2e;
+      --accent-glow: rgba(56, 189, 248, 0.24);
+      --accent-solid: #38bdf8;
+      --accent-soft: rgba(56, 189, 248, 0.12);
+    }
+
+    body[data-theme="graphite"] {
+      --bg-main: #0b0c0e;
+      --bg-surface: #14161a;
+      --bg-elevated: #1c1f26;
+      --accent-glow: rgba(244, 244, 245, 0.18);
+      --accent-solid: #f4f4f5;
+      --accent-soft: rgba(244, 244, 245, 0.1);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      width: 100%;
+      background-color: var(--bg-main);
+      color: var(--text-primary);
+      font-family: "Inter", "Hind Siliguri", "Noto Sans Bengali", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      overflow: hidden;
+    }
+
+    /* Ambient cosmic top glow */
+    .ambient-glow {
+      position: fixed;
+      top: -120px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 560px;
+      max-width: 120vw;
+      height: 280px;
+      background: radial-gradient(ellipse at center, var(--accent-glow) 0%, transparent 72%);
+      pointer-events: none;
+      z-index: 0;
+      transition: background 0.4s ease;
+    }
+
+    .glass {
+      background: rgba(14, 14, 20, 0.78);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--border-subtle);
+    }
+
+    .glass-pill {
+      background: rgba(20, 20, 28, 0.88);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      border: 1px solid var(--border-subtle);
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    }
+
+    .glass-pill:focus-within {
+      border-color: var(--border-strong);
+      box-shadow: 0 14px 44px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.08);
+    }
+
+    /* Scrollbar */
+    .custom-scroll::-webkit-scrollbar {
+      width: 5px;
+      height: 5px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.12);
+      border-radius: 999px;
+    }
+
+    @keyframes spinSlow {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    @keyframes fadeSlideUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes pulseSoft {
+      0%, 100% { opacity: 0.45; transform: scale(0.96); }
+      50% { opacity: 1; transform: scale(1.04); }
+    }
+    .animate-fade-up {
+      animation: fadeSlideUp 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    .animate-spin-slow {
+      animation: spinSlow 24s linear infinite;
+    }
+    .typing-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      background: var(--text-secondary);
+      animation: pulseSoft 1.2s ease-in-out infinite;
+    }
+    .typing-dot:nth-child(2) { animation-delay: 0.2s; }
+    .typing-dot:nth-child(3) { animation-delay: 0.4s; }
+
+    .chip-active {
+      background: var(--accent-soft) !important;
+      border-color: var(--accent-solid) !important;
+      color: var(--text-primary) !important;
+    }
+
+    /* Drawer transition */
+    #sidebar {
+      transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    /* Ensure textarea stays neat */
+    #prompt-input {
+      resize: none;
+      max-height: 120px;
+      line-height: 1.5;
+    }
+
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body data-theme="obsidian" class="flex h-full w-full relative overflow-hidden">
+  <div class="ambient-glow"></div>
+
+  <!-- Sidebar Backdrop (mobile) -->
+  <div id="sidebar-backdrop" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-30 hidden lg:hidden" onclick="toggleSidebar(false)"></div>
+
+  <!-- History Sidebar Drawer -->
+  <aside id="sidebar" class="fixed lg:static inset-y-0 left-0 z-40 w-72 max-w-[82vw] flex flex-col bg-[#08080c]/95 lg:bg-[#08080c]/75 backdrop-blur-xl border-r border-white/[0.07] -translate-x-full lg:translate-x-0">
+    <!-- Brand -->
+    <div class="flex items-center justify-between px-4 py-3.5 border-b border-white/[0.06]">
+      <div class="flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-full bg-white/[0.06] border border-white/[0.12] flex items-center justify-center">
+          <svg viewBox="0 0 32 32" class="w-4.5 h-4.5 text-white" fill="none">
+            <circle cx="16" cy="16" r="9.5" stroke="currentColor" stroke-width="1.6" stroke-opacity="0.35"/>
+            <path d="M9.5 22.5L22.5 9.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            <circle cx="22.5" cy="9.5" r="2.2" fill="currentColor"/>
+          </svg>
+        </div>
+        <div>
+          <div class="text-sm font-semibold tracking-wide text-white flex items-center gap-1.5">
+            NOVA AI
+            <span class="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-white/[0.08] text-zinc-300 border border-white/[0.08]">v2</span>
+          </div>
+          <div id="brand-sub" class="text-[11px] text-zinc-500">মিনিমাল এআই স্টুডিও</div>
+        </div>
+      </div>
+      <button onclick="toggleSidebar(false)" class="lg:hidden p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/[0.06]" aria-label="Close menu">
+        <i data-lucide="x" class="w-4 h-4"></i>
+      </button>
+    </div>
+
+    <!-- Primary Nav -->
+    <div class="p-3 space-y-1.5">
+      <button onclick="startNewChat()" class="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-white text-black font-medium text-sm hover:bg-zinc-200 transition active:scale-[0.98]">
+        <i data-lucide="square-pen" class="w-4 h-4"></i>
+        <span data-i18n="newChat">নতুন চ্যাট</span>
+      </button>
+      <button id="nav-chat-btn" onclick="switchView('chat')" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm text-zinc-200 bg-white/[0.06] border border-white/[0.07] transition">
+        <i data-lucide="message-circle" class="w-4 h-4"></i>
+        <span data-i18n="navChat">চ্যাট</span>
+      </button>
+      <button id="nav-studio-btn" onclick="switchView('studio')" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm text-zinc-400 hover:text-white hover:bg-white/[0.05] border border-transparent transition">
+        <i data-lucide="sparkles" class="w-4 h-4"></i>
+        <span data-i18n="navStudio">ইমাজিন স্টুডিও</span>
+      </button>
+      <button onclick="openVoiceModal()" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm text-zinc-400 hover:text-white hover:bg-white/[0.05] border border-transparent transition">
+        <i data-lucide="audio-waveform" class="w-4 h-4"></i>
+        <span data-i18n="navVoice">ভয়েস মোড</span>
+      </button>
+    </div>
+
+    <!-- Search History -->
+    <div class="px-3 pb-2">
+      <div class="relative">
+        <i data-lucide="search" class="w-3.5 h-3.5 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2"></i>
+        <input id="history-search" type="text" oninput="renderHistory()" placeholder="চ্যাট খুঁজুন..." class="w-full bg-white/[0.04] border border-white/[0.07] rounded-xl pl-8 pr-3 py-1.5 text-xs text-zinc-200 placeholder-zinc-500 focus:outline-none focus:border-white/[0.18]" />
+      </div>
+    </div>
+
+    <!-- History List -->
+    <div class="px-3 pt-1 text-[11px] font-medium uppercase tracking-wider text-zinc-500" data-i18n="recentChats">সাম্প্রতিক চ্যাট</div>
+    <div id="history-list" class="flex-1 overflow-y-auto custom-scroll p-2 space-y-1"></div>
+
+    <!-- Sidebar Footer -->
+    <div class="p-3 border-t border-white/[0.06] space-y-1.5">
+      <button onclick="openSettingsModal('termux')" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-zinc-300 bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.06] transition">
+        <i data-lucide="terminal" class="w-3.5 h-3.5 text-zinc-400"></i>
+        <span data-i18n="termuxGuide">Termux সেটআপ গাইড</span>
+      </button>
+      <button onclick="openSettingsModal('general')" class="w-full flex items-center justify-between px-3 py-2 rounded-xl text-sm text-zinc-300 hover:bg-white/[0.05] transition">
+        <span class="flex items-center gap-2.5">
+          <i data-lucide="settings" class="w-4 h-4 text-zinc-400"></i>
+          <span data-i18n="settings">সেটিংস</span>
+        </span>
+        <span id="lang-badge" class="text-[10px] px-1.5 py-0.5 rounded bg-white/[0.07] text-zinc-300">BN</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- Main Workspace -->
+  <div class="flex-1 flex flex-col min-w-0 h-full relative z-10">
+    <!-- Top Header -->
+    <header class="h-14 shrink-0 px-3 sm:px-5 flex items-center justify-between border-b border-white/[0.05] bg-[#050507]/70 backdrop-blur-md z-20">
+      <div class="flex items-center gap-2 min-w-0">
+        <button onclick="toggleSidebar(true)" class="lg:hidden p-2 rounded-xl text-zinc-300 hover:bg-white/[0.07] active:scale-95 transition" aria-label="Open menu">
+          <i data-lucide="menu" class="w-5 h-5"></i>
+        </button>
+
+        <!-- Model Picker Pill -->
+        <div class="relative">
+          <button id="model-picker-btn" onclick="toggleModelMenu(event)" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.09] text-xs sm:text-sm font-medium text-white transition">
+            <span class="w-2 h-2 rounded-full" id="active-model-dot" style="background: var(--accent-solid);"></span>
+            <span id="active-model-label">NOVA Auto</span>
+            <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-zinc-400"></i>
+          </button>
+
+          <div id="model-menu" class="hidden absolute left-0 mt-2 w-60 rounded-2xl glass p-1.5 shadow-2xl z-50 border border-white/[0.1]">
+            <div class="px-2.5 py-1.5 text-[10px] uppercase tracking-wider text-zinc-500 font-medium" data-i18n="selectModel">মডেল নির্বাচন করুন</div>
+            <div id="model-options" class="space-y-0.5"></div>
+          </div>
+        </div>
+
+        <!-- Temporary Chat Indicator -->
+        <span id="temp-badge" class="hidden items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-300 text-[11px]">
+          <i data-lucide="eye-off" class="w-3 h-3"></i>
+          <span class="hidden sm:inline" data-i18n="tempLabel">গোপন চ্যাট</span>
+        </span>
+      </div>
+
+      <div class="flex items-center gap-1.5">
+        <button id="temp-chat-btn" onclick="toggleTempChat()" title="Temporary Chat" class="p-2 rounded-xl text-zinc-400 hover:text-white hover:bg-white/[0.07] transition">
+          <i data-lucide="ghost" class="w-4 h-4"></i>
+        </button>
+        <button onclick="openVoiceModal()" title="Voice Mode" class="p-2 rounded-xl text-zinc-400 hover:text-white hover:bg-white/[0.07] transition">
+          <i data-lucide="audio-lines" class="w-4 h-4"></i>
+        </button>
+        <button onclick="startNewChat()" title="New Chat" class="p-2 rounded-xl text-zinc-400 hover:text-white hover:bg-white/[0.07] transition">
+          <i data-lucide="plus" class="w-4.5 h-4.5"></i>
+        </button>
+      </div>
+    </header>
+
+    <!-- CHAT VIEW -->
+    <main id="chat-view" class="flex-1 flex flex-col min-h-0 relative">
+      <!-- Scrollable Messages Container -->
+      <div id="chat-scroll" class="flex-1 overflow-y-auto custom-scroll px-3 sm:px-6 pb-4">
+        <!-- Empty / Welcome State -->
+        <div id="welcome-state" class="min-h-full flex flex-col items-center justify-center max-w-2xl mx-auto py-8 text-center">
+          <!-- Glowing Cosmic Ring Emblem -->
+          <div class="relative w-20 h-20 mb-6 flex items-center justify-center">
+            <div class="absolute inset-0 rounded-full blur-xl opacity-45" style="background: var(--accent-solid);"></div>
+            <svg viewBox="0 0 80 80" class="w-20 h-20 relative animate-spin-slow">
+              <defs>
+                <linearGradient id="ringGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#ffffff" stop-opacity="0.95"/>
+                  <stop offset="50%" stop-color="#a78bfa" stop-opacity="0.4"/>
+                  <stop offset="100%" stop-color="#ffffff" stop-opacity="0.1"/>
+                </linearGradient>
+              </defs>
+              <circle cx="40" cy="40" r="34" fill="none" stroke="url(#ringGrad)" stroke-width="1.6"/>
+              <circle cx="40" cy="40" r="24" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="1" stroke-dasharray="4 6"/>
+            </svg>
+            <div class="absolute inset-0 flex items-center justify-center">
+              <svg viewBox="0 0 32 32" class="w-8 h-8 text-white" fill="none">
+                <path d="M8 24L24 8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+                <circle cx="24" cy="8" r="2.6" fill="currentColor"/>
+              </svg>
+            </div>
+          </div>
+
+          <h1 id="welcome-title" class="text-2xl sm:text-3xl font-semibold tracking-tight text-white mb-2">আজ কীভাবে সাহায্য করতে পারি?</h1>
+          <p id="welcome-subtitle" class="text-sm text-zinc-400 max-w-md mb-8">দ্রুত উত্তর, গভীর চিন্তা (Think), লাইভ সার্চ বা কোডিং—একটি প্রম্পট লিখে শুরু করুন।</p>
+
+          <!-- Suggestion Cards -->
+          <div id="starter-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full text-left"></div>
+        </div>
+
+        <!-- Messages List -->
+        <div id="messages-list" class="hidden max-w-3xl mx-auto py-5 space-y-6"></div>
+      </div>
+
+      <!-- Floating Pill Composer -->
+      <div class="shrink-0 px-3 sm:px-6 pb-3 sm:pb-5 pt-1 bg-gradient-to-t from-[#050507] via-[#050507]/95 to-transparent">
+        <div class="max-w-3xl mx-auto">
+          <!-- Attached File Preview Chip -->
+          <div id="attachment-bar" class="hidden mb-2 flex items-center gap-2 flex-wrap"></div>
+
+          <div class="glass-pill rounded-3xl p-2.5 sm:p-3 transition-all">
+            <div class="flex items-end gap-2">
+              <textarea
+                id="prompt-input"
+                rows="1"
+                placeholder="যেকোনো কিছু জিজ্ঞেস করুন..."
+                class="flex-1 bg-transparent text-sm sm:text-[15px] text-white placeholder-zinc-500 px-2 py-1 focus:outline-none custom-scroll"
+                onkeydown="handleComposerKey(event)"
+                oninput="autoGrow(this)"
+              ></textarea>
+            </div>
+
+            <!-- Composer Toolbar -->
+            <div class="flex items-center justify-between gap-2 mt-2 pt-2 border-t border-white/[0.06]">
+              <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                <!-- Attach Button -->
+                <button onclick="openAttachSheet()" title="Attach" class="w-8 h-8 shrink-0 rounded-full flex items-center justify-center bg-white/[0.05] hover:bg-white/[0.12] border border-white/[0.08] text-zinc-300 transition">
+                  <i data-lucide="plus" class="w-4 h-4"></i>
+                </button>
+                <input id="file-picker" type="file" class="hidden" onchange="handleFileSelected(event)" />
+
+                <!-- DeepSearch Chip -->
+                <button id="chip-search" onclick="toggleMode('search')" class="flex items-center gap-1.5 px-2.5 py-1.5 shrink-0 rounded-full bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] text-xs text-zinc-300 transition">
+                  <i data-lucide="globe" class="w-3.5 h-3.5"></i>
+                  <span data-i18n="deepSearch">সার্চ</span>
+                </button>
+
+                <!-- Think Chip -->
+                <button id="chip-think" onclick="toggleMode('think')" class="flex items-center gap-1.5 px-2.5 py-1.5 shrink-0 rounded-full bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] text-xs text-zinc-300 transition">
+                  <i data-lucide="lightbulb" class="w-3.5 h-3.5"></i>
+                  <span data-i18n="thinkMode">থিংক</span>
+                </button>
+
+                <!-- Persona Chip -->
+                <button id="chip-persona" onclick="cyclePersona()" class="flex items-center gap-1.5 px-2.5 py-1.5 shrink-0 rounded-full bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.08] text-xs text-zinc-300 transition">
+                  <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                  <span id="persona-label">সাধারণ</span>
+                </button>
+              </div>
+
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button onclick="openVoiceModal()" title="Voice Mode" class="w-8 h-8 rounded-full flex items-center justify-center bg-white/[0.05] hover:bg-white/[0.12] border border-white/[0.08] text-zinc-200 transition">
+                  <i data-lucide="audio-waveform" class="w-4 h-4"></i>
+                </button>
+                <button id="send-btn" onclick="sendMessage()" title="Send" class="w-8 h-8 rounded-full flex items-center justify-center bg-white text-black hover:bg-zinc-200 active:scale-95 transition">
+                  <i data-lucide="arrow-up" class="w-4 h-4"></i>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="text-center mt-2 text-[11px] text-zinc-500" id="composer-hint">
+            ডেমো মোডে চলছে • নিজের API Key যোগ করতে সেটিংসে যান
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- IMAGINE STUDIO VIEW -->
+    <main id="studio-view" class="hidden flex-1 overflow-y-auto custom-scroll px-4 sm:px-6 py-6">
+      <div class="max-w-4xl mx-auto">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
+          <div>
+            <h2 class="text-xl sm:text-2xl font-semibold text-white flex items-center gap-2">
+              <i data-lucide="sparkles" class="w-5 h-5" style="color: var(--accent-solid);"></i>
+              <span data-i18n="studioTitle">ইমাজিন স্টুডিও</span>
+            </h2>
+            <p class="text-xs sm:text-sm text-zinc-400 mt-1" data-i18n="studioDesc">প্রম্পট থেকে তাৎক্ষণিক অ্যাবস্ট্রাক্ট কনসেপ্ট কার্ড তৈরি করুন ও অনুপাত পরিবর্তন করুন।</p>
+          </div>
+          <button onclick="switchView('chat')" class="self-start sm:self-auto px-3 py-1.5 rounded-full bg-white/[0.07] hover:bg-white/[0.12] border border-white/[0.09] text-xs text-zinc-200 transition flex items-center gap-1.5">
+            <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
+            <span data-i18n="backToChat">চ্যাটে ফিরুন</span>
+          </button>
+        </div>
+
+        <!-- Prompt Generator Bar -->
+        <div class="glass-pill rounded-3xl p-3 sm:p-4 mb-6">
+          <div class="flex flex-col sm:flex-row gap-2.5">
+            <input id="studio-prompt" type="text" placeholder="যেমন: রাতের ঢাকা শহরে নিয়ন আলোয় ভবিষ্যতের মেট্রো..." class="flex-1 bg-white/[0.04] border border-white/[0.08] rounded-2xl px-4 py-2.5 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-white/[0.2]" />
+            <button onclick="generateStudioCard()" class="px-5 py-2.5 rounded-2xl bg-white text-black font-medium text-sm hover:bg-zinc-200 active:scale-[0.98] transition shrink-0 flex items-center justify-center gap-2">
+              <i data-lucide="wand-2" class="w-4 h-4"></i>
+              <span data-i18n="generate">তৈরি করুন</span>
+            </button>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 mt-3 pt-3 border-t border-white/[0.06]">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="text-[11px] text-zinc-500 mr-1" data-i18n="styleLabel">স্টাইল:</span>
+              <button data-style="cyber" onclick="selectStudioStyle('cyber')" class="studio-style-btn chip-active px-2.5 py-1 rounded-full bg-white/[0.04] border border-white/[0.08] text-xs text-zinc-300 transition">Cyber</button>
+              <button data-style="aurora" onclick="selectStudioStyle('aurora')" class="studio-style-btn px-2.5 py-1 rounded-full bg-white/[0.04] border border-white/[0.08] text-xs text-zinc-300 transition">Aurora</button>
+              <button data-style="noir" onclick="selectStudioStyle('noir')" class="studio-style-btn px-2.5 py-1 rounded-full bg-white/[0.04] border border-white/[0.08] text-xs text-zinc-300 transition">Noir</button>
+              <button data-style="sunset" onclick="selectStudioStyle('sunset')" class="studio-style-btn px-2.5 py-1 rounded-full bg-white/[0.04] border border-white/[0.08] text-xs text-zinc-300 transition">Solar</button>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <span class="text-[11px] text-zinc-500 mr-1" data-i18n="ratioLabel">অনুপাত:</span>
+              <button data-ratio="1:1" onclick="selectStudioRatio('1:1')" class="studio-ratio-btn chip-active px-2 py-1 rounded-lg bg-white/[0.04] border border-white/[0.08] text-[11px] text-zinc-300 transition">1:1</button>
+              <button data-ratio="16:9" onclick="selectStudioRatio('16:9')" class="studio-ratio-btn px-2 py-1 rounded-lg bg-white/[0.04] border border-white/[0.08] text-[11px] text-zinc-300 transition">16:9</button>
+              <button data-ratio="9:16" onclick="selectStudioRatio('9:16')" class="studio-ratio-btn px-2 py-1 rounded-lg bg-white/[0.04] border border-white/[0.08] text-[11px] text-zinc-300 transition">9:16</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Gallery Grid -->
+        <div id="studio-gallery" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Attach Action Sheet Modal -->
+  <div id="attach-modal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-3" onclick="if(event.target===this) closeAttachSheet()">
+    <div class="w-full max-w-sm rounded-3xl glass p-4 animate-fade-up border border-white/[0.1]">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-sm font-semibold text-white" data-i18n="attachTitle">সংযুক্ত করুন</h3>
+        <button onclick="closeAttachSheet()" class="p-1 rounded-lg text-zinc-400 hover:text-white hover:bg-white/[0.07]">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="grid grid-cols-2 gap-2.5">
+        <button onclick="triggerFileUpload()" class="flex flex-col items-center gap-2 p-4 rounded-2xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.07] transition">
+          <i data-lucide="upload" class="w-5 h-5 text-white"></i>
+          <span class="text-xs text-zinc-200" data-i18n="uploadFile">ফাইল / ছবি</span>
+        </button>
+        <button onclick="closeAttachSheet(); switchView('studio');" class="flex flex-col items-center gap-2 p-4 rounded-2xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.07] transition">
+          <i data-lucide="image" class="w-5 h-5 text-white"></i>
+          <span class="text-xs text-zinc-200" data-i18n="navStudio">ইমাজিন স্টুডিও</span>
+        </button>
+        <button onclick="insertTemplatePrompt('code')" class="flex flex-col items-center gap-2 p-4 rounded-2xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.07] transition">
+          <i data-lucide="code-2" class="w-5 h-5 text-white"></i>
+          <span class="text-xs text-zinc-200" data-i18n="codeSnippet">কোড রিভিউ</span>
+        </button>
+        <button onclick="insertTemplatePrompt('summary')" class="flex flex-col items-center gap-2 p-4 rounded-2xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.07] transition">
+          <i data-lucide="file-text" class="w-5 h-5 text-white"></i>
+          <span class="text-xs text-zinc-200" data-i18n="summarize">সারাংশ তৈরি</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Full-Screen Voice Mode Modal -->
+  <div id="voice-modal" class="hidden fixed inset-0 z-50 bg-[#050507]/96 backdrop-blur-2xl flex flex-col items-center justify-between p-6">
+    <div class="w-full max-w-md flex items-center justify-between">
+      <div class="flex items-center gap-2">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+        <span class="text-sm font-medium text-white">NOVA Voice</span>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <select id="voice-persona-select" class="bg-white/[0.07] border border-white/[0.1] rounded-full px-3 py-1 text-xs text-zinc-200 focus:outline-none">
+          <option value="Aarav">Aarav • শান্ত</option>
+          <option value="Mira">Mira • উজ্জ্বল</option>
+          <option value="Zara">Zara • দ্রুত</option>
+          <option value="Rohan">Rohan • গভীর</option>
+        </select>
+        <button onclick="closeVoiceModal()" class="p-2 rounded-full bg-white/[0.07] hover:bg-white/[0.14] text-zinc-200 transition">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+
+    <div class="flex flex-col items-center text-center my-auto">
+      <canvas id="voice-orb-canvas" width="280" height="280" class="w-60 h-60 sm:w-72 sm:h-72 mb-6"></canvas>
+      <div id="voice-status" class="text-base font-medium text-white mb-1.5">শুনছি... কথা বলুন</div>
+      <div id="voice-transcript" class="text-xs sm:text-sm text-zinc-400 max-w-xs min-h-[2.5rem]">মাইক বাটনে ট্যাপ করে কথা বলুন বা ডেমো প্রম্পট পরীক্ষা করুন।</div>
+    </div>
+
+    <div class="flex items-center gap-4">
+      <button id="voice-mute-btn" onclick="toggleVoiceMute()" class="w-13 h-13 p-3.5 rounded-full bg-white/[0.08] hover:bg-white/[0.14] border border-white/[0.1] text-white transition">
+        <i data-lucide="mic" class="w-5 h-5" id="voice-mic-icon"></i>
+      </button>
+      <button onclick="simulateVoiceExchange()" class="px-5 py-3 rounded-full bg-white text-black font-medium text-sm hover:bg-zinc-200 active:scale-95 transition">
+        ডেমো টেস্ট
+      </button>
+      <button onclick="closeVoiceModal()" class="w-13 h-13 p-3.5 rounded-full bg-red-500/20 hover:bg-red-500/30 border border-red-400/30 text-red-300 transition">
+        <i data-lucide="phone-off" class="w-5 h-5"></i>
+      </button>
+    </div>
+  </div>
+
+  <!-- Settings & Termux Modal -->
+  <div id="settings-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-3" onclick="if(event.target===this) closeSettingsModal()">
+    <div class="w-full max-w-lg max-h-[88vh] flex flex-col rounded-3xl glass border border-white/[0.12] overflow-hidden animate-fade-up">
+      <div class="flex items-center justify-between px-5 py-4 border-b border-white/[0.07]">
+        <h3 class="text-base font-semibold text-white" data-i18n="settings">সেটিংস</h3>
+        <button onclick="closeSettingsModal()" class="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/[0.07]">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <!-- Tabs -->
+      <div class="flex gap-1.5 px-5 pt-3 border-b border-white/[0.06] pb-3">
+        <button id="tab-general" onclick="switchSettingsTab('general')" class="px-3 py-1.5 rounded-full text-xs font-medium bg-white text-black transition" data-i18n="generalTab">সাধারণ</button>
+        <button id="tab-termux" onclick="switchSettingsTab('termux')" class="px-3 py-1.5 rounded-full text-xs font-medium bg-white/[0.05] text-zinc-300 hover:bg-white/[0.1] transition" data-i18n="termuxTab">Termux গাইড</button>
+      </div>
+
+      <div class="flex-1 overflow-y-auto custom-scroll p-5 space-y-5">
+        <!-- General Panel -->
+        <div id="panel-general" class="space-y-5">
+          <!-- Language -->
+          <div>
+            <label class="block text-xs font-medium text-zinc-400 mb-2" data-i18n="languageLabel">ভাষা</label>
+            <div class="grid grid-cols-2 gap-2">
+              <button id="lang-bn-btn" onclick="setLanguage('bn')" class="py-2 rounded-xl text-xs font-medium border border-white/[0.15] bg-white/[0.1] text-white transition">বাংলা</button>
+              <button id="lang-en-btn" onclick="setLanguage('en')" class="py-2 rounded-xl text-xs font-medium border border-white/[0.08] bg-white/[0.03] text-zinc-400 transition">English</button>
+            </div>
+          </div>
+
+          <!-- Theme -->
+          <div>
+            <label class="block text-xs font-medium text-zinc-400 mb-2" data-i18n="themeLabel">থিম</label>
+            <div class="grid grid-cols-3 gap-2">
+              <button data-theme-btn="obsidian" onclick="setTheme('obsidian')" class="theme-btn py-2.5 px-2 rounded-xl text-xs border border-white/[0.18] bg-[#0a0a0f] text-white transition flex items-center justify-center gap-1.5">
+                <span class="w-2.5 h-2.5 rounded-full bg-[#a78bfa]"></span> Obsidian
+              </button>
+              <button data-theme-btn="aurora" onclick="setTheme('aurora')" class="theme-btn py-2.5 px-2 rounded-xl text-xs border border-white/[0.08] bg-[#07101e] text-zinc-300 transition flex items-center justify-center gap-1.5">
+                <span class="w-2.5 h-2.5 rounded-full bg-[#38bdf8]"></span> Aurora
+              </button>
+              <button data-theme-btn="graphite" onclick="setTheme('graphite')" class="theme-btn py-2.5 px-2 rounded-xl text-xs border border-white/[0.08] bg-[#15171c] text-zinc-300 transition flex items-center justify-center gap-1.5">
+                <span class="w-2.5 h-2.5 rounded-full bg-[#f4f4f5]"></span> Graphite
+              </button>
+            </div>
+          </div>
+
+          <!-- Optional API Endpoint -->
+          <div class="p-3.5 rounded-2xl bg-white/[0.03] border border-white/[0.07] space-y-2.5">
+            <div class="flex items-center justify-between">
+              <label class="text-xs font-medium text-zinc-200" data-i18n="apiTitle">কাস্টম API কানেকশন (ঐচ্ছিক)</label>
+              <span class="text-[10px] text-zinc-500">HTTPS</span>
+            </div>
+            <input id="api-endpoint-input" type="text" placeholder="https://api.example.com/v1/chat/completions" class="w-full bg-black/40 border border-white/[0.08] rounded-xl px-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-white/[0.2]" />
+            <input id="api-key-input" type="password" placeholder="API Key (sk-...)" class="w-full bg-black/40 border border-white/[0.08] rounded-xl px-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-white/[0.2]" />
+            <div class="flex items-center justify-between gap-2 pt-1">
+              <span class="text-[11px] text-zinc-500" data-i18n="apiNote">ফাঁকা রাখলে স্মার্ট ডেমো মোড চলবে।</span>
+              <button onclick="saveApiConfig()" class="px-3.5 py-1.5 rounded-xl bg-white text-black text-xs font-medium hover:bg-zinc-200 transition" data-i18n="save">সংরক্ষণ</button>
+            </div>
+          </div>
+
+          <!-- Clear Data -->
+          <button onclick="clearAllHistory()" class="w-full py-2.5 rounded-xl border border-red-500/25 bg-red-500/10 hover:bg-red-500/20 text-xs text-red-300 transition flex items-center justify-center gap-2">
+            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+            <span data-i18n="clearHistory">সব চ্যাট হিস্ট্রি মুছুন</span>
+          </button>
+        </div>
+
+        <!-- Termux Guide Panel -->
+        <div id="panel-termux" class="hidden space-y-4 text-xs text-zinc-300 leading-relaxed">
+          <p class="text-zinc-400">এই <code class="text-white bg-white/[0.08] px-1.5 py-0.5 rounded">nova-ai-app.html</code> ফাইলটি আপনার ফোনের <strong class="text-white">Termux</strong> দিয়েই সরাসরি অ্যাপের মতো চালাতে এবং হোম স্ক্রিনে শর্টকাট (PWA) বা APK তৈরি করতে পারবেন।</p>
+
+          <div class="rounded-2xl bg-black/60 border border-white/[0.09] p-3.5 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-medium text-zinc-400">১. Termux-এ ফাইলটি চালু করুন</span>
+              <button onclick="copyText(TERMUX_CMD)" class="text-[11px] text-white bg-white/[0.1] hover:bg-white/[0.18] px-2.5 py-1 rounded-lg flex items-center gap-1 transition">
+                <i data-lucide="copy" class="w-3 h-3"></i> কপি
+              </button>
+            </div>
+            <pre class="text-[11px] text-emerald-300 overflow-x-auto custom-scroll font-mono whitespace-pre-wrap">pkg update && pkg install python -y
+termux-setup-storage
+cd ~/storage/downloads
+python -m http.server 8080</pre>
+          </div>
+
+          <div class="rounded-2xl bg-white/[0.03] border border-white/[0.07] p-3.5 space-y-1.5">
+            <div class="font-medium text-white">২. ফোনে অ্যাপের মতো ব্যবহার</div>
+            <p class="text-zinc-400">Chrome ব্রাউজারে <code class="text-zinc-200">http://localhost:8080/nova-ai-app.html</code> ওপেন করে মেনু থেকে <strong class="text-white">Add to Home screen</strong> চাপলেই এটি ফুল-স্ক্রিন অ্যাপের মতো আইকনসহ সেভ হয়ে যাবে।</p>
+          </div>
+
+          <div class="rounded-2xl bg-white/[0.03] border border-white/[0.07] p-3.5 space-y-1.5">
+            <div class="font-medium text-white">৩. আসল Android APK বানাতে চাইলে</div>
+            <p class="text-zinc-400">এই HTML ফাইলটি Termux-এ <strong class="text-white">Capacitor / Cordova</strong> অথবা Android WebView প্রজেক্টের <code class="text-zinc-200">assets/index.html</code> ফোল্ডারে রেখে Gradle দিয়ে APK বিল্ড করে ইনস্টল করতে পারবেন।</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-24 left-1/2 -translate-x-1/2 z-[60] px-4 py-2 rounded-full glass border border-white/[0.14] text-xs text-white shadow-2xl opacity-0 pointer-events-none transition-all duration-200"></div>
+
+  <script>
+    const TERMUX_CMD = `pkg update && pkg install python -y\ntermux-setup-storage\ncd ~/storage/downloads\npython -m http.server 8080`;
+
+    const I18N = {
+      bn: {
+        brandSub: "মিনিমাল এআই স্টুডিও",
+        newChat: "নতুন চ্যাট",
+        navChat: "চ্যাট",
+        navStudio: "ইমাজিন স্টুডিও",
+        navVoice: "ভয়েস মোড",
+        recentChats: "সাম্প্রতিক চ্যাট",
+        searchPlaceholder: "চ্যাট খুঁজুন...",
+        termuxGuide: "Termux সেটআপ গাইড",
+        settings: "সেটিংস",
+        selectModel: "মডেল নির্বাচন করুন",
+        tempLabel: "গোপন চ্যাট",
+        welcomeTitle: "আজ কীভাবে সাহায্য করতে পারি?",
+        welcomeSubtitle: "দ্রুত উত্তর, গভীর চিন্তা (Think), লাইভ সার্চ বা কোডিং—একটি প্রম্পট লিখে শুরু করুন।",
+        promptPlaceholder: "যেকোনো কিছু জিজ্ঞেস করুন...",
+        deepSearch: "সার্চ",
+        thinkMode: "থিংক",
+        composerHint: "ডেমো মোডে চলছে • নিজের API Key যোগ করতে সেটিংসে যান",
+        composerHintLive: "কাস্টম API সংযুক্ত • রেসপন্স পাঠাতে Enter চাপুন",
+        studioTitle: "ইমাজিন স্টুডিও",
+        studioDesc: "প্রম্পট থেকে তাৎক্ষণিক অ্যাবস্ট্রাক্ট কনসেপ্ট কার্ড তৈরি করুন ও অনুপাত পরিবর্তন করুন।",
+        backToChat: "চ্যাটে ফিরুন",
+        generate: "তৈরি করুন",
+        styleLabel: "স্টাইল:",
+        ratioLabel: "অনুপাত:",
+        attachTitle: "সংযুক্ত করুন",
+        uploadFile: "ফাইল / ছবি",
+        codeSnippet: "কোড রিভিউ",
+        summarize: "সারাংশ তৈরি",
+        generalTab: "সাধারণ",
+        termuxTab: "Termux গাইড",
+        languageLabel: "ভাষা",
+        themeLabel: "থিম",
+        apiTitle: "কাস্টম API কানেকশন (ঐচ্ছিক)",
+        apiNote: "ফাঁকা রাখলে স্মার্ট ডেমো মোড চলবে।",
+        save: "সংরক্ষণ",
+        clearHistory: "সব চ্যাট হিস্ট্রি মুছুন",
+        noHistory: "কোনো চ্যাট নেই",
+        copied: "কপি করা হয়েছে",
+        saved: "সেটিংস সংরক্ষিত হয়েছে",
+        thinkingLabel: "চিন্তার ধাপ",
+        sourcesLabel: "সূত্রসমূহ"
+      },
+      en: {
+        brandSub: "Minimal AI Studio",
+        newChat: "New Chat",
+        navChat: "Chat",
+        navStudio: "Imagine Studio",
+        navVoice: "Voice Mode",
+        recentChats: "Recent Chats",
+        searchPlaceholder: "Search chats...",
+        termuxGuide: "Termux Setup Guide",
+        settings: "Settings",
+        selectModel: "Select Model",
+        tempLabel: "Temp Chat",
+        welcomeTitle: "How can I help today?",
+        welcomeSubtitle: "Fast answers, deep reasoning, live search, or coding—start with any prompt.",
+        promptPlaceholder: "Ask anything...",
+        deepSearch: "Search",
+        thinkMode: "Think",
+        composerHint: "Running in Demo Mode • Add your API Key in Settings",
+        composerHintLive: "Custom API connected • Press Enter to send",
+        studioTitle: "Imagine Studio",
+        studioDesc: "Generate stylized visual concept cards instantly with aspect ratio controls.",
+        backToChat: "Back to Chat",
+        generate: "Generate",
+        styleLabel: "Style:",
+        ratioLabel: "Ratio:",
+        attachTitle: "Attach",
+        uploadFile: "File / Image",
+        codeSnippet: "Code Review",
+        summarize: "Summarize",
+        generalTab: "General",
+        termuxTab: "Termux Guide",
+        languageLabel: "Language",
+        themeLabel: "Theme",
+        apiTitle: "Custom API Connection (Optional)",
+        apiNote: "Leave empty to use built-in smart demo mode.",
+        save: "Save",
+        clearHistory: "Clear All Chat History",
+        noHistory: "No chats yet",
+        copied: "Copied to clipboard",
+        saved: "Settings saved",
+        thinkingLabel: "Thought process",
+        sourcesLabel: "Sources"
+      }
+    };
+
+    const MODELS = [
+      { id: "auto", label: "NOVA Auto", descBn: "স্মার্ট ব্যালেন্সড উত্তর", descEn: "Smart balanced replies", dot: "#a78bfa" },
+      { id: "fast", label: "NOVA Fast", descBn: "তাৎক্ষণিক সংক্ষিপ্ত উত্তর", descEn: "Instant concise replies", dot: "#34d399" },
+      { id: "think", label: "NOVA Think", descBn: "গভীর যুক্তি ও বিশ্লেষণ", descEn: "Deep reasoning steps", dot: "#38bdf8" },
+      { id: "heavy", label: "NOVA Heavy", descBn: "জটিল কোডিং ও প্ল্যানিং", descEn: "Complex code & strategy", dot: "#f59e0b" }
+    ];
+
+    const PERSONAS = [
+      { id: "default", bn: "সাধারণ", en: "Default" },
+      { id: "witty", bn: "রসিক", en: "Witty" },
+      { id: "teacher", bn: "শিক্ষক", en: "Tutor" },
+      { id: "coder", bn: "কোডার", en: "Coder" }
+    ];
+
+    const STARTERS = {
+      bn: [
+        { icon: "terminal", title: "Termux অ্যাপ বিল্ড", prompt: "Termux দিয়ে এই HTML অ্যাপটি কীভাবে ফোনে অ্যাপের মতো চালাবো এবং APK বানাবো?" },
+        { icon: "lightbulb", title: "নতুন অ্যাপ আইডিয়া", prompt: "বাংলাদেশি ব্যবহারকারীদের জন্য ৩টি দারুণ মিনিমাল AI অ্যাপ আইডিয়া দাও।" },
+        { icon: "code-2", title: "Python কোড লেখো", prompt: "একটি সহজ Python Flask সার্ভারের কোড দাও যেটি Termux-এ চলবে।" },
+        { icon: "globe", title: "দ্রুত বিশ্লেষণ", prompt: "PWA আর Native Android APK এর মধ্যে পার্থক্য সংক্ষেপে বুঝিয়ে বলো।" }
+      ],
+      en: [
+        { icon: "terminal", title: "Termux App Build", prompt: "How do I run this HTML app in Termux and turn it into an Android APK?" },
+        { icon: "lightbulb", title: "Fresh App Ideas", prompt: "Give me 3 sleek minimalist AI mobile app ideas worth building." },
+        { icon: "code-2", title: "Python Server Code", prompt: "Write a clean Python HTTP/Flask server script I can run in Termux." },
+        { icon: "globe", title: "Quick Comparison", prompt: "Briefly explain the difference between a PWA and a Native Android APK." }
+      ]
+    };
+
+    const STUDIO_PRESETS = [
+      { title: "Obsidian Horizon", prompt: "Minimal dark neon ring floating above calm water", style: "cyber", ratio: "1:1" },
+      { title: "Aurora Wave", prompt: "Soft electric cyan aurora across midnight skyline", style: "aurora", ratio: "16:9" },
+      { title: "Solar Eclipse", prompt: "Brushed silver eclipse halo in pitch black void", style: "sunset", ratio: "1:1" }
+    ];
+
+    const state = {
+      lang: "bn",
+      theme: "obsidian",
+      model: "auto",
+      personaIdx: 0,
+      modes: { search: false, think: false },
+      tempChat: false,
+      chats: [],
+      activeChatId: null,
+      attachment: null,
+      studioStyle: "cyber",
+      studioRatio: "1:1",
+      studioItems: [...STUDIO_PRESETS],
+      apiEndpoint: "",
+      apiKey: "",
+      voiceMuted: false,
+      voiceAnimId: null,
+      isGenerating: false
+    };
+
+    // Safe localStorage helpers
+    function loadStore() {
+      try {
+        const raw = localStorage.getItem("nova_ai_state_v1");
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed.lang) state.lang = parsed.lang;
+          if (parsed.theme) state.theme = parsed.theme;
+          if (parsed.model) state.model = parsed.model;
+          if (Array.isArray(parsed.chats)) state.chats = parsed.chats;
+          if (parsed.apiEndpoint) state.apiEndpoint = parsed.apiEndpoint;
+          if (parsed.apiKey) state.apiKey = parsed.apiKey;
+        }
+      } catch (e) {}
+    }
+
+    function saveStore() {
+      try {
+        localStorage.setItem("nova_ai_state_v1", JSON.stringify({
+          lang: state.lang,
+          theme: state.theme,
+          model: state.model,
+          chats: state.chats,
+          apiEndpoint: state.apiEndpoint,
+          apiKey: state.apiKey
+        }));
+      } catch (e) {}
+    }
+
+    function t(key) {
+      return (I18N[state.lang] && I18N[state.lang][key]) || I18N.bn[key] || key;
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.remove("opacity-0", "pointer-events-none");
+      el.classList.add("opacity-100");
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => {
+        el.classList.remove("opacity-100");
+        el.classList.add("opacity-0", "pointer-events-none");
+      }, 2200);
+    }
+
+    function copyText(text) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => showToast(t("copied"))).catch(() => fallbackCopy(text));
+      } else {
+        fallbackCopy(text);
+      }
+    }
+
+    function fallbackCopy(text) {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand("copy"); } catch (e) {}
+      document.body.removeChild(ta);
+      showToast(t("copied"));
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function formatSimpleMarkdown(text) {
+      let safe = escapeHtml(text);
+      // code blocks
+      safe = safe.replace(/```([\s\S]*?)```/g, (_, code) => {
+        return `<pre class="my-2.5 p-3 rounded-xl bg-black/60 border border-white/[0.09] text-emerald-300 text-xs font-mono overflow-x-auto custom-scroll">${code.trim()}</pre>`;
+      });
+      // inline code
+      safe = safe.replace(/`([^`]+)`/g, '<code class="px-1.5 py-0.5 rounded bg-white/[0.09] text-zinc-100 text-[12px] font-mono">$1</code>');
+      // bold
+      safe = safe.replace(/\*\*([^*]+)\*\*/g, '<strong class="text-white font-semibold">$1</strong>');
+      // line breaks
+      safe = safe.replace(/\n/g, "<br>");
+      return safe;
+    }
+
+    function applyLocalization() {
+      document.documentElement.lang = state.lang;
+      document.body.setAttribute("data-theme", state.theme);
+      document.getElementById("brand-sub").textContent = t("brandSub");
+      document.getElementById("lang-badge").textContent = state.lang.toUpperCase();
+      document.getElementById("history-search").placeholder = t("searchPlaceholder");
+      document.getElementById("prompt-input").placeholder = t("promptPlaceholder");
+      document.getElementById("welcome-title").textContent = t("welcomeTitle");
+      document.getElementById("welcome-subtitle").textContent = t("welcomeSubtitle");
+      document.getElementById("composer-hint").textContent = (state.apiEndpoint && state.apiKey) ? t("composerHintLive") : t("composerHint");
+
+      document.querySelectorAll("[data-i18n]").forEach(el => {
+        const key = el.getAttribute("data-i18n");
+        if (I18N[state.lang][key]) el.textContent = I18N[state.lang][key];
+      });
+
+      const p = PERSONAS[state.personaIdx];
+      document.getElementById("persona-label").textContent = state.lang === "bn" ? p.bn : p.en;
+
+      // Update lang buttons in settings
+      const bnBtn = document.getElementById("lang-bn-btn");
+      const enBtn = document.getElementById("lang-en-btn");
+      if (state.lang === "bn") {
+        bnBtn.className = "py-2 rounded-xl text-xs font-medium border border-white/[0.2] bg-white text-black transition";
+        enBtn.className = "py-2 rounded-xl text-xs font-medium border border-white/[0.08] bg-white/[0.03] text-zinc-400 transition";
+      } else {
+        enBtn.className = "py-2 rounded-xl text-xs font-medium border border-white/[0.2] bg-white text-black transition";
+        bnBtn.className = "py-2 rounded-xl text-xs font-medium border border-white/[0.08] bg-white/[0.03] text-zinc-400 transition";
+      }
+
+      document.querySelectorAll(".theme-btn").forEach(btn => {
+        const th = btn.getAttribute("data-theme-btn");
+        if (th === state.theme) {
+          btn.classList.add("border-white/40", "ring-1", "ring-white/20");
+        } else {
+          btn.classList.remove("border-white/40", "ring-1", "ring-white/20");
+        }
+      });
+
+      renderModelPicker();
+      renderStarters();
+      renderHistory();
+      renderMessages();
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function renderModelPicker() {
+      const active = MODELS.find(m => m.id === state.model) || MODELS[0];
+      document.getElementById("active-model-label").textContent = active.label;
+      document.getElementById("active-model-dot").style.background = active.dot;
+
+      const wrap = document.getElementById("model-options");
+      wrap.innerHTML = MODELS.map(m => `
+        <button onclick="selectModel('${m.id}')" class="w-full flex items-center justify-between px-3 py-2 rounded-xl text-left hover:bg-white/[0.07] transition ${m.id === state.model ? 'bg-white/[0.08]' : ''}">
+          <div>
+            <div class="text-xs font-medium text-white flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full" style="background:${m.dot}"></span>
+              ${m.label}
+            </div>
+            <div class="text-[11px] text-zinc-500 mt-0.5">${state.lang === 'bn' ? m.descBn : m.descEn}</div>
+          </div>
+          ${m.id === state.model ? '<i data-lucide="check" class="w-3.5 h-3.5 text-white"></i>' : ''}
+        </button>
+      `).join("");
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function renderStarters() {
+      const list = STARTERS[state.lang] || STARTERS.bn;
+      const grid = document.getElementById("starter-grid");
+      grid.innerHTML = list.map((s, idx) => `
+        <button onclick="useStarter(${idx})" class="group p-3.5 rounded-2xl bg-white/[0.03] hover:bg-white/[0.07] border border-white/[0.07] hover:border-white/[0.15] transition text-left active:scale-[0.99]">
+          <div class="flex items-center gap-2 mb-1.5">
+            <i data-lucide="${s.icon}" class="w-4 h-4 text-zinc-300 group-hover:text-white transition"></i>
+            <span class="text-xs font-medium text-zinc-200 group-hover:text-white">${escapeHtml(s.title)}</span>
+          </div>
+          <p class="text-[12px] text-zinc-500 line-clamp-2 leading-relaxed">${escapeHtml(s.prompt)}</p>
+        </button>
+      `).join("");
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function useStarter(idx) {
+      const item = (STARTERS[state.lang] || STARTERS.bn)[idx];
+      if (!item) return;
+      document.getElementById("prompt-input").value = item.prompt;
+      autoGrow(document.getElementById("prompt-input"));
+      sendMessage();
+    }
+
+    function toggleSidebar(open) {
+      const sb = document.getElementById("sidebar");
+      const bd = document.getElementById("sidebar-backdrop");
+      if (open) {
+        sb.classList.remove("-translate-x-full");
+        bd.classList.remove("hidden");
+      } else {
+        sb.classList.add("-translate-x-full");
+        bd.classList.add("hidden");
+      }
+    }
+
+    function toggleModelMenu(e) {
+      e.stopPropagation();
+      document.getElementById("model-menu").classList.toggle("hidden");
+    }
+
+    document.addEventListener("click", () => {
+      const menu = document.getElementById("model-menu");
+      if (menu && !menu.classList.contains("hidden")) menu.classList.add("hidden");
+    });
+
+    function selectModel(id) {
+      state.model = id;
+      if (id === "think") state.modes.think = true;
+      updateModeChips();
+      renderModelPicker();
+      document.getElementById("model-menu").classList.add("hidden");
+      saveStore();
+    }
+
+    function toggleMode(mode) {
+      state.modes[mode] = !state.modes[mode];
+      updateModeChips();
+    }
+
+    function updateModeChips() {
+      document.getElementById("chip-search").classList.toggle("chip-active", state.modes.search);
+      document.getElementById("chip-think").classList.toggle("chip-active", state.modes.think);
+    }
+
+    function cyclePersona() {
+      state.personaIdx = (state.personaIdx + 1) % PERSONAS.length;
+      const p = PERSONAS[state.personaIdx];
+      document.getElementById("persona-label").textContent = state.lang === "bn" ? p.bn : p.en;
+      showToast((state.lang === "bn" ? "পার্সোনা: " : "Persona: ") + (state.lang === "bn" ? p.bn : p.en));
+    }
+
+    function toggleTempChat() {
+      state.tempChat = !state.tempChat;
+      const badge = document.getElementById("temp-badge");
+      const btn = document.getElementById("temp-chat-btn");
+      badge.classList.toggle("hidden", !state.tempChat);
+      badge.classList.toggle("flex", state.tempChat);
+      btn.classList.toggle("text-amber-300", state.tempChat);
+      btn.classList.toggle("bg-amber-500/15", state.tempChat);
+      showToast(state.tempChat
+        ? (state.lang === "bn" ? "গোপন চ্যাট চালু (সেভ হবে না)" : "Temp chat on (not saved)")
+        : (state.lang === "bn" ? "সাধারণ চ্যাট চালু" : "Normal chat mode"));
+    }
+
+    function switchView(view) {
+      const chatView = document.getElementById("chat-view");
+      const studioView = document.getElementById("studio-view");
+      const chatBtn = document.getElementById("nav-chat-btn");
+      const studioBtn = document.getElementById("nav-studio-btn");
+
+      if (view === "studio") {
+        chatView.classList.add("hidden");
+        studioView.classList.remove("hidden");
+        studioBtn.className = "w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm text-zinc-200 bg-white/[0.06] border border-white/[0.07] transition";
+        chatBtn.className = "w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm text-zinc-400 hover:text-white hover:bg-white/[0.05] border border-transparent transition";
+        renderStudioGallery();
+      } else {
+        studioView.classList.add("hidden");
+        chatView.classList.remove("hidden");
+        chatBtn.className = "w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm text-zinc-200 bg-white/[0.06] border border-white/[0.07] transition";
+        studioBtn.className = "w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm text-zinc-400 hover:text-white hover:bg-white/[0.05] border border-transparent transition";
+      }
+      toggleSidebar(false);
+    }
+
+    function startNewChat() {
+      state.activeChatId = null;
+      state.attachment = null;
+      renderAttachmentBar();
+      switchView("chat");
+      renderMessages();
+      renderHistory();
+      document.getElementById("prompt-input").focus();
+    }
+
+    function getActiveChat() {
+      return state.chats.find(c => c.id === state.activeChatId) || null;
+    }
+
+    function renderHistory() {
+      const q = (document.getElementById("history-search").value || "").trim().toLowerCase();
+      const wrap = document.getElementById("history-list");
+      const filtered = state.chats.filter(c => !q || (c.title || "").toLowerCase().includes(q));
+
+      if (!filtered.length) {
+        wrap.innerHTML = `<div class="text-center text-xs text-zinc-600 py-8">${t("noHistory")}</div>`;
+        return;
+      }
+
+      wrap.innerHTML = filtered.map(c => `
+        <div class="group flex items-center gap-1 rounded-xl px-2.5 py-2 cursor-pointer transition ${c.id === state.activeChatId ? 'bg-white/[0.09] text-white' : 'text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-200'}" onclick="openChat('${c.id}')">
+          <i data-lucide="message-square" class="w-3.5 h-3.5 shrink-0 opacity-70"></i>
+          <span class="flex-1 text-xs truncate">${escapeHtml(c.title)}</span>
+          <button onclick="deleteChat(event, '${c.id}')" class="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-white/[0.12] text-zinc-400 hover:text-red-300 transition" title="Delete">
+            <i data-lucide="trash-2" class="w-3 h-3"></i>
+          </button>
+        </div>
+      `).join("");
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function openChat(id) {
+      state.activeChatId = id;
+      switchView("chat");
+      renderMessages();
+      renderHistory();
+    }
+
+    function deleteChat(e, id) {
+      e.stopPropagation();
+      state.chats = state.chats.filter(c => c.id !== id);
+      if (state.activeChatId === id) state.activeChatId = null;
+      saveStore();
+      renderHistory();
+      renderMessages();
+    }
+
+    function clearAllHistory() {
+      state.chats = [];
+      state.activeChatId = null;
+      saveStore();
+      renderHistory();
+      renderMessages();
+      closeSettingsModal();
+      showToast(state.lang === "bn" ? "সব চ্যাট মুছে ফেলা হয়েছে" : "Chat history cleared");
+    }
+
+    function renderMessages() {
+      const chat = getActiveChat();
+      const welcome = document.getElementById("welcome-state");
+      const list = document.getElementById("messages-list");
+
+      if (!chat || !chat.messages.length) {
+        welcome.classList.remove("hidden");
+        list.classList.add("hidden");
+        list.innerHTML = "";
+        return;
+      }
+
+      welcome.classList.add("hidden");
+      list.classList.remove("hidden");
+
+      list.innerHTML = chat.messages.map((msg, idx) => {
+        if (msg.role === "user") {
+          return `
+            <div class="flex justify-end animate-fade-up">
+              <div class="max-w-[85%] sm:max-w-[75%] rounded-3xl rounded-br-lg px-4 py-2.5 bg-white/[0.1] border border-white/[0.08] text-sm text-white leading-relaxed">
+                ${msg.attachment ? `<div class="mb-1.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/[0.08] text-[11px] text-zinc-200"><i data-lucide="paperclip" class="w-3 h-3"></i>${escapeHtml(msg.attachment)}</div><br>` : ""}
+                ${escapeHtml(msg.text).replace(/\n/g, "<br>")}
+              </div>
+            </div>
+          `;
+        } else {
+          const thinkHtml = msg.thinking ? `
+            <details class="mb-2.5 rounded-2xl bg-white/[0.03] border border-white/[0.07] px-3 py-2 text-xs text-zinc-400">
+              <summary class="cursor-pointer select-none font-medium text-zinc-300 flex items-center gap-1.5">
+                <i data-lucide="brain" class="w-3.5 h-3.5" style="color:var(--accent-solid)"></i>
+                ${t("thinkingLabel")}
+              </summary>
+              <p class="mt-2 leading-relaxed text-zinc-400">${escapeHtml(msg.thinking)}</p>
+            </details>
+          ` : "";
+
+          const sourcesHtml = (msg.sources && msg.sources.length) ? `
+            <div class="mt-3 flex flex-wrap gap-1.5">
+              ${msg.sources.map(s => `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/[0.05] border border-white/[0.08] text-[11px] text-zinc-300"><i data-lucide="globe" class="w-3 h-3 text-zinc-400"></i>${escapeHtml(s)}</span>`).join("")}
+            </div>
+          ` : "";
+
+          return `
+            <div class="flex items-start gap-3 animate-fade-up">
+              <div class="w-7 h-7 shrink-0 mt-0.5 rounded-full bg-white/[0.06] border border-white/[0.12] flex items-center justify-center">
+                <svg viewBox="0 0 32 32" class="w-3.5 h-3.5 text-white" fill="none">
+                  <path d="M9 23L23 9" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+                  <circle cx="23" cy="9" r="2.4" fill="currentColor"/>
+                </svg>
+              </div>
+              <div class="flex-1 min-w-0">
+                ${thinkHtml}
+                <div class="text-sm sm:text-[15px] text-zinc-100 leading-relaxed">${msg.loading ? '<div class="flex items-center gap-1.5 py-2"><span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span></div>' : formatSimpleMarkdown(msg.text)}</div>
+                ${sourcesHtml}
+                ${!msg.loading ? `
+                  <div class="mt-2.5 flex items-center gap-1 text-zinc-500">
+                    <button onclick="copyMsg(${idx})" class="p-1.5 rounded-lg hover:bg-white/[0.07] hover:text-zinc-200 transition" title="Copy"><i data-lucide="copy" class="w-3.5 h-3.5"></i></button>
+                    <button onclick="speakMsg(${idx})" class="p-1.5 rounded-lg hover:bg-white/[0.07] hover:text-zinc-200 transition" title="Read aloud"><i data-lucide="volume-2" class="w-3.5 h-3.5"></i></button>
+                    <button onclick="toggleLike(${idx}, 'up')" class="p-1.5 rounded-lg hover:bg-white/[0.07] transition ${msg.reaction==='up' ? 'text-emerald-400' : 'hover:text-zinc-200'}" title="Helpful"><i data-lucide="thumbs-up" class="w-3.5 h-3.5"></i></button>
+                    <button onclick="toggleLike(${idx}, 'down')" class="p-1.5 rounded-lg hover:bg-white/[0.07] transition ${msg.reaction==='down' ? 'text-red-400' : 'hover:text-zinc-200'}" title="Not helpful"><i data-lucide="thumbs-down" class="w-3.5 h-3.5"></i></button>
+                    <span class="text-[10px] text-zinc-600 ml-1">${escapeHtml(msg.modelLabel || 'NOVA Auto')}</span>
+                  </div>
+                ` : ""}
+              </div>
+            </div>
+          `;
+        }
+      }).join("");
+
+      if (window.lucide) lucide.createIcons();
+      const scroller = document.getElementById("chat-scroll");
+      scroller.scrollTop = scroller.scrollHeight;
+    }
+
+    function copyMsg(idx) {
+      const chat = getActiveChat();
+      if (!chat || !chat.messages[idx]) return;
+      copyText(chat.messages[idx].text);
+    }
+
+    function speakMsg(idx) {
+      const chat = getActiveChat();
+      if (!chat || !chat.messages[idx]) return;
+      try {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(chat.messages[idx].text.replace(/[*`#]/g, ""));
+        u.lang = state.lang === "bn" ? "bn-BD" : "en-US";
+        window.speechSynthesis.speak(u);
+        showToast(state.lang === "bn" ? "পড়ে শোনানো হচ্ছে..." : "Reading aloud...");
+      } catch (e) {
+        showToast(state.lang === "bn" ? "ভয়েস সাপোর্ট নেই" : "Speech not supported");
+      }
+    }
+
+    function toggleLike(idx, dir) {
+      const chat = getActiveChat();
+      if (!chat || !chat.messages[idx]) return;
+      chat.messages[idx].reaction = chat.messages[idx].reaction === dir ? null : dir;
+      if (!state.tempChat) saveStore();
+      renderMessages();
+    }
+
+    function autoGrow(el) {
+      el.style.height = "auto";
+      el.style.height = Math.min(el.scrollHeight, 120) + "px";
+    }
+
+    function handleComposerKey(e) {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        sendMessage();
+      }
+    }
+
+    async function sendMessage() {
+      if (state.isGenerating) return;
+      const input = document.getElementById("prompt-input");
+      const text = input.value.trim();
+      if (!text && !state.attachment) return;
+
+      let chat = getActiveChat();
+      if (!chat) {
+        chat = {
+          id: "c_" + Date.now(),
+          title: (text || state.attachment || "New Chat").slice(0, 32),
+          messages: []
+        };
+        state.activeChatId = chat.id;
+        if (!state.tempChat) state.chats.unshift(chat);
+        else state._tempHolder = chat;
+      }
+
+      // If temp chat toggled on after creation, ensure active retrieval works
+      if (state.tempChat && !state.chats.find(c => c.id === chat.id)) {
+        state.chats.unshift(chat);
+      }
+
+      const activeModel = MODELS.find(m => m.id === state.model) || MODELS[0];
+      const userMsg = { role: "user", text: text || state.attachment, attachment: state.attachment };
+      chat.messages.push(userMsg);
+
+      const pendingMsg = { role: "assistant", text: "", loading: true, modelLabel: activeModel.label };
+      chat.messages.push(pendingMsg);
+
+      input.value = "";
+      input.style.height = "auto";
+      state.attachment = null;
+      renderAttachmentBar();
+      renderHistory();
+      renderMessages();
+      state.isGenerating = true;
+
+      let replyData;
+      if (state.apiEndpoint && state.apiKey && state.apiEndpoint.startsWith("https://")) {
+        replyData = await fetchCustomApi(text);
+      } else {
+        await new Promise(r => setTimeout(r, 650));
+        replyData = buildSmartDemoReply(text || userMsg.attachment);
+      }
+
+      pendingMsg.loading = false;
+      pendingMsg.text = replyData.text;
+      pendingMsg.thinking = replyData.thinking || null;
+      pendingMsg.sources = replyData.sources || null;
+
+      state.isGenerating = false;
+      if (!state.tempChat) saveStore();
+      renderMessages();
+    }
+
+    async function fetchCustomApi(prompt) {
+      try {
+        const res = await fetch(state.apiEndpoint, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": "Bearer " + state.apiKey
+          },
+          body: JSON.stringify({
+            model: "gpt-4o-mini",
+            messages: [{ role: "user", content: prompt }]
+          })
+        });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const data = await res.json();
+        const txt = (data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content) || JSON.stringify(data).slice(0, 500);
+        return { text: txt };
+      } catch (err) {
+        return {
+          text: (state.lang === "bn"
+            ? `কাস্টম API কল সফল হয়নি (${err.message})। নিচে ডেমো উত্তর দেওয়া হলো:\n\n`
+            : `Custom API failed (${err.message}). Showing demo reply:\n\n`) + buildSmartDemoReply(prompt).text
+        };
+      }
+    }
+
+    function buildSmartDemoReply(prompt) {
+      const p = prompt.toLowerCase();
+      const persona = PERSONAS[state.personaIdx].id;
+      const isBn = state.lang === "bn";
+      let thinking = null;
+      let sources = null;
+
+      if (state.modes.think || state.model === "think") {
+        thinking = isBn
+          ? `প্রশ্নটি বিশ্লেষণ করছি ("${prompt.slice(0, 40)}"...)। মূল উদ্দেশ্য শনাক্ত করে ধাপে ধাপে সংক্ষিপ্ত ও কার্যকর সমাধান তৈরি করছি।`
+          : `Analyzing prompt ("${prompt.slice(0, 40)}"...). Structuring the clearest, most actionable response step by step.`;
+      }
+      if (state.modes.search) {
+        sources = isBn
+          ? ["termux.dev", "developer.android.com", "web.dev/progressive-web-apps"]
+          : ["termux.dev", "developer.android.com", "web.dev/progressive-web-apps"];
+      }
+
+      let text = "";
+      if (p.includes("termux") || p.includes("apk")) {
+        text = isBn
+          ? `**Termux দিয়ে এই অ্যাপটি ফোনে চালানোর সহজ নিয়ম:**\n\n1. Termux ওপেন করে নিচের কমান্ড চালান:\n\`\`\`pkg update && pkg install python -y\ntermux-setup-storage\ncd ~/storage/downloads\npython -m http.server 8080\`\`\`\n2. Chrome ব্রাউজারে \`http://localhost:8080/nova-ai-app.html\` খুলুন।\n3. মেনু থেকে **Add to Home screen** চাপলে এটি সরাসরি অ্যাপের আইকনসহ সেভ হবে।\n\nআর চাইলে **সেটিংস → Termux গাইড** ট্যাবে গিয়ে পুরো নির্দেশনা কপি করে নিতে পারবেন।`
+          : `**How to run this app with Termux:**\n\n1. Run in Termux:\n\`\`\`pkg update && pkg install python -y\ntermux-setup-storage\ncd ~/storage/downloads\npython -m http.server 8080\`\`\`\n2. Open \`http://localhost:8080/nova-ai-app.html\` in Chrome.\n3. Tap **Add to Home screen** to install it like a full-screen app.`;
+      } else if (p.includes("python") || p.includes("flask") || p.includes("code") || p.includes("কোড")) {
+        text = isBn
+          ? `Termux-এর জন্য একটি পরিষ্কার **Python Flask** সার্ভার কোড:\n\n\`\`\`from flask import Flask, send_from_directory\napp = Flask(__name__)\n\n@app.route('/')\ndef home():\n    return send_from_directory('.', 'nova-ai-app.html')\n\nif __name__ == '__main__':\n    app.run(host='0.0.0.0', port=8080)\`\`\`\n\nএটি চালানোর আগে Termux-এ \`pip install flask\` দিয়ে নিন।`
+          : `Here is a minimal **Python Flask** server for Termux:\n\n\`\`\`from flask import Flask, send_from_directory\napp = Flask(__name__)\n\n@app.route('/')\ndef home():\n    return send_from_directory('.', 'nova-ai-app.html')\n\nif __name__ == '__main__':\n    app.run(host='0.0.0.0', port=8080)\`\`\`\n\nInstall Flask first with \`pip install flask\`.`;
+      } else if (p.includes("pwa") || p.includes("পার্থক্য")) {
+        text = isBn
+          ? `**PWA বনাম Native Android APK:**\n\n• **PWA (Web App):** HTML/CSS/JS দিয়ে তৈরি, হালকা, আপডেট সহজ এবং সরাসরি Chrome থেকে ফোনে ইনস্টল করা যায়।\n• **Native APK:** Android Studio / Capacitor / Gradle দিয়ে বিল্ড হয়, ফোনের গভীর হার্ডওয়্যার API ও Play Store-এর জন্য সেরা।\n\nশুরু করার জন্য **Termux + PWA** সবচেয়ে দ্রুত পথ!`
+          : `**PWA vs Native Android APK:**\n\n• **PWA:** Lightweight HTML/CSS/JS app installed straight from Chrome with zero build tools.\n• **Native APK:** Compiled via Capacitor/Gradle for deep hardware access and Play Store distribution.\n\n**Termux + PWA** is the fastest way to test on your phone.`;
+      } else if (p.includes("আইডিয়া") || p.includes("idea")) {
+        text = isBn
+          ? `আপনার জন্য **৩টি মিনিমাল AI অ্যাপ আইডিয়া:**\n\n1. **Nova Notes:** ভয়েস দিয়ে নোট নিলে নিজেই বুলেট পয়েন্ট ও টাস্ক বানিয়ে দেবে।\n2. **Termux Dev Buddy:** Android কোডিং ও কমান্ড ডিবাগ করার পকেট অ্যাসিস্ট্যান্ট।\n3. **Bilingual Tutor:** বাংলা-ইংরেজি কথোপকথন ও উচ্চারণ প্র্যাকটিসের ডার্ক-মোড অ্যাপ।`
+          : `**3 Minimalist AI App Ideas:**\n\n1. **Nova Notes:** Voice-to-structured notes and instant action items.\n2. **Termux Dev Buddy:** Pocket assistant for mobile CLI commands and debugging.\n3. **Bilingual Tutor:** Dark-mode voice practice companion.`;
+      } else {
+        const tone = persona === "witty"
+          ? (isBn ? "দারুণ প্রশ্ন! একটু স্মার্ট উত্তর দেই: " : "Sharp question! Here's the crisp take: ")
+          : persona === "teacher"
+          ? (isBn ? "চলো ধাপে ধাপে বুঝে নিই: " : "Let's break it down clearly: ")
+          : "";
+        text = isBn
+          ? `${tone}আপনার বার্তাটি পেয়েছি: **"${prompt}"**।\n\nএটি **NOVA AI**-এর ইন্টার‍্যাক্টিভ ডেমো মোড। আপনি এখানে **সার্চ**, **থিংক**, **ভয়েস মোড**, **ইমাজিন স্টুডিও** এবং **থিম** সব পরীক্ষা করতে পারবেন। আসল AI উত্তর পেতে **সেটিংস → কাস্টম API কানেকশন**-এ নিজের HTTPS API Endpoint ও Key বসিয়ে দিন।`
+          : `${tone}Got your prompt: **"${prompt}"**.\n\nYou're currently in **NOVA AI** interactive demo mode. Try toggling **Search**, **Think**, **Voice Mode**, **Imagine Studio**, or themes. Connect your own HTTPS API endpoint and key inside **Settings** for live AI completions.`;
+      }
+
+      return { text, thinking, sources };
+    }
+
+    // Attach modal helpers
+    function openAttachSheet() {
+      document.getElementById("attach-modal").classList.remove("hidden");
+    }
+    function closeAttachSheet() {
+      document.getElementById("attach-modal").classList.add("hidden");
+    }
+    function triggerFileUpload() {
+      closeAttachSheet();
+      document.getElementById("file-picker").click();
+    }
+    function handleFileSelected(e) {
+      const f = e.target.files && e.target.files[0];
+      if (!f) return;
+      state.attachment = f.name;
+      renderAttachmentBar();
+      showToast(f.name);
+      e.target.value = "";
+    }
+    function renderAttachmentBar() {
+      const bar = document.getElementById("attachment-bar");
+      if (!state.attachment) {
+        bar.classList.add("hidden");
+        bar.innerHTML = "";
+        return;
+      }
+      bar.classList.remove("hidden");
+      bar.innerHTML = `
+        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/[0.08] border border-white/[0.12] text-xs text-zinc-200">
+          <i data-lucide="paperclip" class="w-3 h-3"></i>
+          ${escapeHtml(state.attachment)}
+          <button onclick="state.attachment=null; renderAttachmentBar();" class="ml-1 text-zinc-400 hover:text-white"><i data-lucide="x" class="w-3 h-3"></i></button>
+        </span>
+      `;
+      if (window.lucide) lucide.createIcons();
+    }
+    function insertTemplatePrompt(type) {
+      closeAttachSheet();
+      const input = document.getElementById("prompt-input");
+      if (type === "code") {
+        input.value = state.lang === "bn" ? "এই কোডটির ভুল খুঁজে ঠিক করে দাও:\n" : "Review and fix this code:\n";
+      } else {
+        input.value = state.lang === "bn" ? "নিচের লেখাটির মূল সারাংশ ৩ পয়েন্টে দাও:\n" : "Summarize the following in 3 concise points:\n";
+      }
+      autoGrow(input);
+      input.focus();
+    }
+
+    // Imagine Studio
+    function selectStudioStyle(style) {
+      state.studioStyle = style;
+      document.querySelectorAll(".studio-style-btn").forEach(b => {
+        b.classList.toggle("chip-active", b.getAttribute("data-style") === style);
+      });
+    }
+    function selectStudioRatio(ratio) {
+      state.studioRatio = ratio;
+      document.querySelectorAll(".studio-ratio-btn").forEach(b => {
+        b.classList.toggle("chip-active", b.getAttribute("data-ratio") === ratio);
+      });
+    }
+    function generateStudioCard() {
+      const inp = document.getElementById("studio-prompt");
+      const val = inp.value.trim() || (state.lang === "bn" ? "ভবিষ্যতের ডার্ক কসমিক পোর্টাল" : "Futuristic dark cosmic portal");
+      state.studioItems.unshift({
+        title: val.slice(0, 26),
+        prompt: val,
+        style: state.studioStyle,
+        ratio: state.studioRatio
+      });
+      inp.value = "";
+      renderStudioGallery();
+      showToast(state.lang === "bn" ? "নতুন কনসেপ্ট কার্ড তৈরি হয়েছে" : "Concept card generated");
+    }
+
+    function getStyleGradient(style) {
+      if (style === "aurora") return "from-[#06182c] via-[#0ea5e9]/40 to-[#020617]";
+      if (style === "noir") return "from-[#18181b] via-[#3f3f46]/50 to-[#050507]";
+      if (style === "sunset") return "from-[#27101f] via-[#f59e0b]/35 to-[#09090b]";
+      return "from-[#140e2e] via-[#8b5cf6]/45 to-[#050507]";
+    }
+    function getAspectClass(ratio) {
+      if (ratio === "16:9") return "aspect-video";
+      if (ratio === "9:16") return "aspect-[3/4]";
+      return "aspect-square";
+    }
+    function renderStudioGallery() {
+      const grid = document.getElementById("studio-gallery");
+      grid.innerHTML = state.studioItems.map((item, i) => `
+        <div class="rounded-3xl overflow-hidden bg-white/[0.03] border border-white/[0.08] flex flex-col">
+          <div class="relative ${getAspectClass(item.ratio)} bg-gradient-to-br ${getStyleGradient(item.style)} flex items-center justify-center p-5 overflow-hidden">
+            <div class="w-28 h-28 rounded-full border border-white/25 bg-white/[0.04] backdrop-blur-sm flex items-center justify-center relative">
+              <div class="w-16 h-16 rounded-full border border-white/40 animate-pulse"></div>
+              <div class="absolute -inset-4 rounded-full border border-white/10"></div>
+            </div>
+            <span class="absolute top-3 right-3 px-2 py-0.5 rounded-full bg-black/50 border border-white/15 text-[10px] text-zinc-200 uppercase">${escapeHtml(item.style)} • ${item.ratio}</span>
+          </div>
+          <div class="p-3.5 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="text-xs font-semibold text-white truncate">${escapeHtml(item.title)}</div>
+              <div class="text-[11px] text-zinc-500 truncate">${escapeHtml(item.prompt)}</div>
+            </div>
+            <button onclick="copyText('${escapeHtml(item.prompt).replace(/'/g, "")}')" class="p-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.12] text-zinc-300 transition shrink-0" title="Copy prompt">
+              <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+        </div>
+      `).join("");
+      if (window.lucide) lucide.createIcons();
+    }
+
+    // Voice Orb Modal
+    function openVoiceModal() {
+      toggleSidebar(false);
+      document.getElementById("voice-modal").classList.remove("hidden");
+      document.getElementById("voice-status").textContent = state.lang === "bn" ? "শুনছি... কথা বলুন" : "Listening...";
+      startOrbAnimation();
+    }
+    function closeVoiceModal() {
+      document.getElementById("voice-modal").classList.add("hidden");
+      if (state.voiceAnimId) {
+        cancelAnimationFrame(state.voiceAnimId);
+        state.voiceAnimId = null;
+      }
+    }
+    function toggleVoiceMute() {
+      state.voiceMuted = !state.voiceMuted;
+      document.getElementById("voice-status").textContent = state.voiceMuted
+        ? (state.lang === "bn" ? "মাইক মিউট করা আছে" : "Mic muted")
+        : (state.lang === "bn" ? "শুনছি... কথা বলুন" : "Listening...");
+      const icon = document.getElementById("voice-mic-icon");
+      icon.setAttribute("data-lucide", state.voiceMuted ? "mic-off" : "mic");
+      if (window.lucide) lucide.createIcons();
+    }
+    function simulateVoiceExchange() {
+      const voice = document.getElementById("voice-persona-select").value;
+      const sample = state.lang === "bn"
+        ? `হ্যালো! আমি ${voice}। NOVA Voice মোড সুন্দরভাবে কাজ করছে—Termux দিয়ে ফোনে চালাতে প্রস্তুত।`
+        : `Hi! I'm ${voice}. NOVA Voice mode is running smoothly and ready for your phone.`;
+      document.getElementById("voice-transcript").textContent = sample;
+      document.getElementById("voice-status").textContent = state.lang === "bn" ? `${voice} কথা বলছে...` : `${voice} is speaking...`;
+      try {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(sample);
+        u.lang = state.lang === "bn" ? "bn-BD" : "en-US";
+        window.speechSynthesis.speak(u);
+      } catch (e) {}
+    }
+
+    function startOrbAnimation() {
+      const canvas = document.getElementById("voice-orb-canvas");
+      const ctx = canvas.getContext("2d");
+      let t0 = 0;
+
+      function draw() {
+        t0 += state.voiceMuted ? 0.008 : 0.032;
+        const w = canvas.width;
+        const h = canvas.height;
+        const cx = w / 2;
+        const cy = h / 2;
+        ctx.clearRect(0, 0, w, h);
+
+        const accentColor = state.theme === "aurora" ? "56, 189, 248" : state.theme === "graphite" ? "244, 244, 245" : "167, 139, 250";
+
+        // Outer ambient halo
+        const grad = ctx.createRadialGradient(cx, cy, 18, cx, cy, 118);
+        grad.addColorStop(0, `rgba(${accentColor}, 0.45)`);
+        grad.addColorStop(0.55, `rgba(${accentColor}, 0.14)`);
+        grad.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 118, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Morphing plasma rings
+        for (let rIdx = 0; rIdx < 3; rIdx++) {
+          ctx.beginPath();
+          const baseR = 64 + rIdx * 11;
+          for (let a = 0; a <= Math.PI * 2 + 0.05; a += 0.08) {
+            const amp = state.voiceMuted ? 2 : 7 + rIdx * 3;
+            const wave = Math.sin(a * (3 + rIdx) + t0 * (1.2 + rIdx * 0.4)) * amp
+              + Math.cos(a * 5 - t0 * 0.9) * (amp * 0.35);
+            const r = baseR + wave;
+            const x = cx + Math.cos(a) * r;
+            const y = cy + Math.sin(a) * r;
+            if (a === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+          ctx.closePath();
+          ctx.strokeStyle = `rgba(${rIdx === 0 ? '255,255,255' : accentColor}, ${0.7 - rIdx * 0.2})`;
+          ctx.lineWidth = rIdx === 0 ? 2 : 1.3;
+          ctx.stroke();
+        }
+
+        // Core sphere
+        const coreGrad = ctx.createRadialGradient(cx - 12, cy - 12, 8, cx, cy, 48);
+        coreGrad.addColorStop(0, "#ffffff");
+        coreGrad.addColorStop(0.45, `rgba(${accentColor}, 0.85)`);
+        coreGrad.addColorStop(1, "#09090d");
+        ctx.fillStyle = coreGrad;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 44 + Math.sin(t0 * 1.5) * (state.voiceMuted ? 1 : 4), 0, Math.PI * 2);
+        ctx.fill();
+
+        state.voiceAnimId = requestAnimationFrame(draw);
+      }
+      if (state.voiceAnimId) cancelAnimationFrame(state.voiceAnimId);
+      draw();
+    }
+
+    // Settings Modal
+    function openSettingsModal(tab) {
+      toggleSidebar(false);
+      document.getElementById("api-endpoint-input").value = state.apiEndpoint || "";
+      document.getElementById("api-key-input").value = state.apiKey || "";
+      document.getElementById("settings-modal").classList.remove("hidden");
+      switchSettingsTab(tab || "general");
+    }
+    function closeSettingsModal() {
+      document.getElementById("settings-modal").classList.add("hidden");
+    }
+    function switchSettingsTab(tab) {
+      const isTermux = tab === "termux";
+      document.getElementById("panel-general").classList.toggle("hidden", isTermux);
+      document.getElementById("panel-termux").classList.toggle("hidden", !isTermux);
+      document.getElementById("tab-general").className = !isTermux
+        ? "px-3 py-1.5 rounded-full text-xs font-medium bg-white text-black transition"
+        : "px-3 py-1.5 rounded-full text-xs font-medium bg-white/[0.05] text-zinc-300 hover:bg-white/[0.1] transition";
+      document.getElementById("tab-termux").className = isTermux
+        ? "px-3 py-1.5 rounded-full text-xs font-medium bg-white text-black transition"
+        : "px-3 py-1.5 rounded-full text-xs font-medium bg-white/[0.05] text-zinc-300 hover:bg-white/[0.1] transition";
+    }
+    function setLanguage(lang) {
+      state.lang = lang;
+      saveStore();
+      applyLocalization();
+    }
+    function setTheme(theme) {
+      state.theme = theme;
+      saveStore();
+      applyLocalization();
+    }
+    function saveApiConfig() {
+      state.apiEndpoint = document.getElementById("api-endpoint-input").value.trim();
+      state.apiKey = document.getElementById("api-key-input").value.trim();
+      saveStore();
+      applyLocalization();
+      showToast(t("saved"));
+    }
+
+    // Boot
+    loadStore();
+    applyLocalization();
+  </script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+{
+  "appId": "com.novaai.assistant",
+  "appName": "NOVA AI",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "backgroundColor": "#050507"
+  }
+}
